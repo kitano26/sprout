@@ -33,12 +33,12 @@ export default class PlayScene extends Phaser.Scene {
      */
     preload() {
         // Load images
-        this.load.image('redLauncher', 'src/kata-kata-hanabi/assets/images/redLauncher.png');
-        this.load.image('redLauncherFired', 'src/kata-kata-hanabi/assets/images/redLauncherFired.png');
-        this.load.image('spark', 'src/kata-kata-hanabi/assets/particles/fireworkSpark.png');
+        this.load.image('redLauncher', './src/kata-kata-hanabi/assets/images/redLauncher.png');
+        this.load.image('redLauncherFired', './src/kata-kata-hanabi/assets/images/redLauncherFired.png');
+        this.load.image('spark', './src/kata-kata-hanabi/assets/particles/fireworkSpark.png');
 
         // Load word list
-        this.load.text('words', 'src/kata-kata-hanabi/assets/data/myPicDict.csv');
+        this.load.text('words', './src/kata-kata-hanabi/assets/data/myPicDict.csv');
     }
 
     /**
@@ -47,13 +47,6 @@ export default class PlayScene extends Phaser.Scene {
     create() {
         // Initialize game state
         this.gameState = 'playing'; // can be 'playing' or 'gameOver'
-
-        this.setupNightSkyBackground();
-        this.setupLauncher();
-        this.setupComboDisplay();
-        this.setupTimer();
-        this.setupScore();
-        this.setupGameOverScreen();
 
         // Load word list and set current target word
         const rawWordList = this.cache.text.get('words');
@@ -73,8 +66,17 @@ export default class PlayScene extends Phaser.Scene {
         this.currentTierIndex = 0;
         this.targetWord = this.pickTargetWord();
 
+        // Set up gameplay elements
+        this.setupNightSkyBackground();
+        this.setupLauncher();
         this.setupWordBox();
         this.setupWordText();
+
+        // Set up UI elements
+        this.setupScore();
+        this.setupComboDisplay();
+        this.setupTimer();
+        this.setupGameOverScreen();
 
         // Store user input
         this.userInput = ''; 
@@ -111,14 +113,20 @@ export default class PlayScene extends Phaser.Scene {
                 // Reset target word and user input
                 this.setTargetWord();
                 this.userInput = '';
+
+                this.breakCombo(); // reset combo on missed word
+
             }
         }
     }
 
-    /**********************
-     *   CUSTOM METHODS   *
-     **********************/
+    /* ────────────────────────────────────────────────────────────────────────────
+     * CUSTOM METHODS *
+     * ───────────────────────────────────────────────────────────────────────────
         
+    /*********************
+     * Gameplay Elements *
+     *********************/
     /**
      * Draw an animated night sky background:
      *   - Deep navy → midnight gradient via layered rects
@@ -233,7 +241,9 @@ export default class PlayScene extends Phaser.Scene {
      */
     setupLauncher() {
         this.launcherXInitial = 100;
-        this.launcherYInitial = this.scale.height - 150;
+        // Position launcher just above the word box, using a proportional offset
+        // that works across different screen heights (e.g. Chromebook)
+        this.launcherYInitial = this.scale.height - Math.max(120, Math.floor(this.scale.height * 0.18));
 
         this.launcher = this.add.sprite(this.launcherXInitial, this.launcherYInitial, 'redLauncher');
         this.launcher.isMoving = true;
@@ -241,16 +251,108 @@ export default class PlayScene extends Phaser.Scene {
         this.launcher.setDepth(-1); // send to back
     }
 
+     /**
+     * Launch firework from (x, y)
+     */
+    launchFirework() {
+        this.launcher.setTexture('redLauncherFired');
+        this.launcher.angle = Phaser.Math.Between(-30, 30); // slight random angle
+        
+        // Move rocket up using a tween
+        this.tweens.add({
+            targets: this.launcher,
+            y: Phaser.Math.Between(this.launcherYInitial - 400, this.launcherYInitial - 100),  // height of the launch
+            duration: 800,
+            ease: 'Power2',
+            onComplete: () => {
+                this.launcher.setVisible(false);
+                // explode when reached top
+                this.explodeFirework(this.launcher.x, this.launcher.y, this.targetWord.length);
+
+                // Reset launcher position after explosion
+                this.time.delayedCall(600, () => {
+                    this.launcher.setTexture('redLauncher');
+                    this.launcher.setVisible(true);
+                    this.launcher.angle = 0;
+                    this.launcher.x = this.launcherXInitial;
+                    this.launcher.y = this.launcherYInitial;
+                    this.launcher.isMoving = true;
+                });
+            }
+        });
+    }
+
+    /**
+     * Create firework explosion at (x, y)
+     */
+    explodeFirework(x, y, wordLength) {
+        // 3 palette variants per word length — one is chosen randomly each time
+       const palettes = {  3: [
+                [ 0x00BFFF, 0x1E90FF, 0xFFFFFF, 0x87CEEB ], // icy blue + white
+                [ 0x00FFFF, 0x00CED1, 0x7FFFD4, 0xE0FFFF ], // cyan/aqua
+                [ 0x191970, 0x4169E1, 0x00008B, 0xADD8E6 ], // deep navy + pale
+            ],
+            4: [
+                [ 0x00FF7F, 0x7CFC00, 0xFFFFFF, 0xADFF2F ], // electric lime + white
+                [ 0x00FA9A, 0x00FF00, 0x7FFF00, 0x66CDAA ], // mint/spring
+                [ 0x006400, 0x228B22, 0x90EE90, 0x00FF00 ], // dark to bright green
+            ],
+            5: [
+                [ 0xFFD700, 0xFF8C00, 0xFFFFFF, 0xFFEC8B ], // gold + white flash
+                [ 0xFF0000, 0xFF6347, 0xFF4500, 0xFFDAB9 ], // red/tomato
+                [ 0xFFFF00, 0xFFF44F, 0xFFD700, 0xFFFACD ], // bright yellow
+            ],
+            6: [
+                [ 0xFF1493, 0xFF69B4, 0xFFFFFF, 0xFFB6C1 ], // hot pink + white
+                [ 0xFF00FF, 0x8B008B, 0xFF69B4, 0xEE00EE ], // magenta/dark
+                [ 0xFF007F, 0xDC143C, 0xFF6EB4, 0xFFC0CB ], // rose/crimson
+            ],
+            7: [
+                [ 0x9400D3, 0xDA70D6, 0xFFFFFF, 0xEE82EE ], // purple + white burst
+                [ 0x4B0082, 0x8A2BE2, 0x00BFFF, 0xD8BFD8 ], // indigo + blue accent
+                [ 0xFF00FF, 0xC71585, 0xFFD700, 0xDDA0DD ], // violet + gold clash
+            ],
+        };
+
+        const defaultPalettes = [
+            [ 0xFF0000, 0xFFD700, 0x00FF00, 0x00BFFF, 0xFF00FF ], // full spectrum
+            [ 0xFF4500, 0xFFFFFF, 0x00BFFF, 0xFF1493, 0x7FFF00 ], // vivid clash
+            [ 0xFFD700, 0xFF0000, 0x00CED1, 0x9400D3, 0xFF7F00 ], // warm/cool contrast
+        ];
+ 
+ 
+        const colorPalette = palettes[wordLength] ?? defaultPalettes;
+        const fireworkColor = Phaser.Math.RND.pick(colorPalette);
+
+        const emitter = this.add.particles(x, y, 'spark', {
+            speed: { min: 250, max: 500 },
+            angle: { min: 0, max: 360 },
+            scale: { start: 0.5, end: 0 },
+            lifespan: { min: 300, max: 600 },
+            blendMode: 'ADD',
+            tint: fireworkColor
+        });
+
+        emitter.explode(50);
+        this.time.delayedCall(600, () => emitter.destroy());
+    }
+
     /**
      * Set up the target word box at the bottom of the screen
      */
     setupWordBox() {
-        // Word box configuration
-        this.wordBoxX = (this.scale.width - WORD_BOX_WIDTH) / 2;  // centered regardless of screen width
-        this.wordBoxY = this.scale.height - WORD_BOX_HEIGHT - WORD_BOX_MARGIN; // fixed distance from bottom
+        // Word box configuration — clamp width so it never exceeds the canvas
+        const effectiveBoxWidth = Math.min(WORD_BOX_WIDTH, this.scale.width - WORD_BOX_MARGIN * 2);
+        const effectiveBoxHeight = Math.min(WORD_BOX_HEIGHT, Math.floor(this.scale.height * 0.14));
+        this.wordBoxX = (this.scale.width - effectiveBoxWidth) / 2;
+        this.wordBoxY = this.scale.height - effectiveBoxHeight - WORD_BOX_MARGIN;
+
+        // Store effective dimensions for use by other methods
+        this._wordBoxWidth = effectiveBoxWidth;
+        this._wordBoxHeight = effectiveBoxHeight;
 
         // Draw word box
-        this.wordBox = this.add.rectangle(this.wordBoxX, this.wordBoxY, WORD_BOX_WIDTH, WORD_BOX_HEIGHT, 0xffffff);
+        this.wordBox = this.add.rectangle(this.wordBoxX, this.wordBoxY, effectiveBoxWidth, effectiveBoxHeight, 0xffffff);
         this.wordBox.setOrigin(0, 0); // top-left origin
         this.wordBox.setStrokeStyle(3, 0x00000); // border color and thickness
     }
@@ -259,23 +361,31 @@ export default class PlayScene extends Phaser.Scene {
      * Set up text objects for the target word: one for the typed portion, one for the remaining portion
      */
     setupWordText() {
+        const boxW = this._wordBoxWidth ?? WORD_BOX_WIDTH;
+        const boxH = this._wordBoxHeight ?? WORD_BOX_HEIGHT;
+
+        // Scale font down proportionally if box height is smaller than the design height
+        const fontScale = Math.min(1, boxH / WORD_BOX_HEIGHT);
+        const basePx = parseInt(WORD_FONT_SIZE, 10);
+        this._wordFontSize = `${Math.round(basePx * fontScale)}px`;
+
         // Compute starting X to center the target word in the box
         const probe = this.add.text(0, -200, this.targetWord, {
             fontFamily: 'Comic Sans MS',
-            fontSize: WORD_FONT_SIZE,
+            fontSize: this._wordFontSize,
         });
         const fullWordWidth = probe.width;
         probe.destroy();
 
         // Recompute start X to center this word in the box
-        this.targetWordStartX = this.wordBoxX + (WORD_BOX_WIDTH - fullWordWidth) / 2;
+        this.targetWordStartX = this.wordBoxX + (boxW - fullWordWidth) / 2;
 
-        const textY = this.wordBoxY + WORD_BOX_HEIGHT / 2;
+        const textY = this.wordBoxY + boxH / 2;
 
         // Display target word text
         this.remainingText = this.add.text(this.targetWordStartX, textY, this.targetWord, {
             fontFamily: 'Comic Sans MS',
-            fontSize: WORD_FONT_SIZE,
+            fontSize: this._wordFontSize,
             color: '#666666ff'
         }).setOrigin(0, 0.5).setDepth(1); // bring to front
 
@@ -283,72 +393,224 @@ export default class PlayScene extends Phaser.Scene {
         this.typedText = '';
         this.typedText = this.add.text(this.targetWordStartX, textY, '', {
             fontFamily: 'Comic Sans MS',
-            fontSize: WORD_FONT_SIZE,
+            fontSize: this._wordFontSize,
             color: 'rgb(0, 219, 69)'
         }).setOrigin(0, 0.5).setDepth(2); // bring to front of target word
     }
 
-    /**
-     * Create timer
-     */
+        /**
+     * Pick a new target word based on current length tier
+     */ 
+    pickTargetWord() {
+        const tier = SCORE_TIERS[this.currentTierIndex];
 
-    setupTimer() {
-        this.timeLeft = 60; // seconds
-        this.totalTime = 60;
-
-        const R  = 38;
-        this.moonR = R;
-
-        // Position in Phaser coords
-        const phaserCX = this.scale.width - 70;
-        const phaserCY = 70;
-
-        // Create a small HTML canvas overlay on top of the Phaser canvas
-        const size = (R + 26) * 2; // enough room for halos
-        this.moonCanvas = document.createElement('canvas');
-        this.moonCanvas.width  = size;
-        this.moonCanvas.height = size;
-        this.moonCanvas.style.cssText = `
-            position: absolute;
-            pointer-events: none;
-            left: ${phaserCX - size / 2}px;
-            top:  ${phaserCY - size / 2}px;
-        `;
-
-        // Insert it as a sibling of the Phaser canvas, inside the same parent
-        const phaserCanvas = this.sys.game.canvas;
-        phaserCanvas.parentElement.style.position = 'relative';
-        phaserCanvas.parentElement.appendChild(this.moonCanvas);
-
-        this.moonCtx = this.moonCanvas.getContext('2d');
-        this.moonLocalCX = size / 2; // centre in local canvas coords
-        this.moonLocalCY = size / 2;
-
-        // Label below moon (still a Phaser text object)
-        this.timerText = this.add.text(phaserCX, phaserCY + R + 16, `${this.timeLeft}s`, {
-            fontSize: '16px',
-            color: '#aaccee',
-            fontFamily: 'Comic Sans MS',
-        }).setOrigin(0.5).setDepth(9).setAlpha(0.8);
-
-        // Clean up overlay when scene shuts down (e.g. restart)
-        this.events.once('shutdown', () => {
-        if (this.moonCanvas) {
-            this.moonCanvas.remove();
-            this.moonCanvas = null;  // ← ADD THIS so the guard works
-            this.moonCtx = null;
+        // Collect all buckets whose length falls within [minLen, maxLen]
+        let pool = this.wordLengths
+            .filter(len => len >= tier.minLen && len <= tier.maxLen)
+            .flatMap(len => this.wordBuckets[len]);
+ 
+        // Fallback: if no words exist in that range, use the closest available bucket
+        if (pool.length === 0) {
+            const closest = this.wordLengths.reduce((prev, len) =>
+                Math.abs(len - tier.minLen) < Math.abs(prev - tier.minLen) ? len : prev
+            );
+            pool = this.wordBuckets[closest];
         }
-    });
-        this.updateMoonTimer();
+ 
+        return Phaser.Math.RND.pick(pool);
+    }
+ 
+    
+    /**
+     * Update the target word displayed in the box, and reset user input
+     */
+    setTargetWord() {
+        this.targetWord = this.pickTargetWord();
 
-        this.timerEvent = this.time.addEvent({
-            delay: 1000,
-            callback: this.onTimerTick,
-            callbackScope: this,
-            loop: true
+        const boxW = this._wordBoxWidth ?? WORD_BOX_WIDTH;
+        const boxH = this._wordBoxHeight ?? WORD_BOX_HEIGHT;
+        const fontSize = this._wordFontSize ?? WORD_FONT_SIZE;
+        
+        const probe = this.add.text(0, -200, this.targetWord, {
+            fontFamily: 'Comic Sans MS',
+            fontSize: fontSize,
         });
+        const fullWordWidth = probe.width;
+        probe.destroy();
+
+        // Recompute start X to center this word in the box
+        this.targetWordStartX = this.wordBoxX + (boxW - fullWordWidth) / 2;
+
+        const textY = this.wordBoxY + boxH / 2;
+
+        this.typedText.setText('');
+        this.typedText.setPosition(this.targetWordStartX, textY);
+
+        this.remainingText.setText(this.targetWord);
+        this.remainingText.setPosition(this.targetWordStartX, textY);
     }
 
+     /**
+     * Handle keyboard input
+     */
+    handleKey(event) {
+        if (event.repeat) {
+            return;
+        }
+
+        if (this.gameState === "playing") {
+            const key = event.key.toLowerCase();    // Normalize to lowercase
+        
+            // Only process a-z or space keys
+            if (/^[a-z ]$/.test(key)) {
+                this.totalKeystrokes++;
+
+                // Check if key matches next letter in target word
+                if (key === this.targetWord.charAt(this.userInput.length)) {
+                    this.userInput += key;                                              // Append key to user input
+                    this.typedText.setText(this.userInput);
+                    this.remainingText.setText(this.targetWord.slice(this.userInput.length));
+                    this.remainingText.setX(this.typedText.x + this.typedText.width); // shift right by typed portion width
+
+                    // Accuracy tracking
+                    this.correctKeystrokes++;
+                } else {
+                    this.breakCombo(); // reset combo on mistake
+                    const originalX = this.wordBox.x;
+
+                    // Shake the word box horizontally to indicate error
+                    this.tweens.add({
+                        targets: this.wordBox,
+                        x: originalX + 10,
+                        duration: 35,
+                        yoyo: true,
+                        repeat: 3,
+                        onComplete: () => {
+                            this.wordBox.x = originalX;
+                        }
+                    });
+                }
+
+                // Check if user input matches target word
+                if (this.userInput === this.targetWord) {
+                    // Increment score based on word length
+                    const basePoints  = WORD_SCORES[this.targetWord.length] ?? 600;
+                    const multiplier =  Math.min(Math.floor(this.comboCount / 5) + 1, 5); // combo multiplier increases every 5 words, up to 5x
+                    const earnedPoints = basePoints * multiplier;
+                    this.score += earnedPoints;
+                    this.scoreText.setText(this.score.toLocaleString());
+
+                   if (this.score > this.currentHighScore) {
+                        this.currentHighScore = this.score; // update cache so this only triggers once per threshold cross
+                        this.isNewHighScore = true;
+                        this.bestScoreText.setText(this.score.toLocaleString());
+                        this.bestScoreText.setAlpha(0.85);
+                        this.bestLabelText.setAlpha(0.85);
+                    }
+
+                    // Floating score popup
+                    const popX = this.wordBoxX + (this._wordBoxWidth ?? WORD_BOX_WIDTH) / 2;
+                    const popY = this.wordBoxY - 20;
+                    const popText = this.add.text(popX, popY, `+${earnedPoints}`, {
+                        fontFamily: 'Comic Sans MS',
+                        fontSize: '32px',
+                        color: '#FFD700',
+                        stroke: '#05091f',
+                        strokeThickness: 4,
+                    }).setOrigin(0.5, 1).setDepth(5);
+
+                    this.tweens.add({
+                        targets: popText,
+                        y: popY - 80,
+                        alpha: 0,
+                        duration: 900,
+                        ease: 'Sine.Out',
+                        onComplete: () => popText.destroy()
+                    });
+
+                    // Advance tier index if score has crossed the next threshold
+                    const nextTier = SCORE_TIERS[this.currentTierIndex + 1];
+                    if (nextTier && this.score >= nextTier.minScore) {
+                        this.currentTierIndex++;
+                    }
+
+                    this.incrementCombo();
+
+                    // Stop moving launcher temporarily
+                    this.launcher.isMoving = false;
+
+                    // Launch firework
+                    this.launchFirework();
+
+                    // Select new target word
+                    this.setTargetWord();
+
+                    // Clear user input
+                    this.userInput = '';
+                }
+            }
+        }
+    }
+    
+
+    /****************
+     * UI Elements  *
+     ****************/
+    
+    /**
+     * Create score display in top-left corner, with current score and best score
+     */
+    setupScore() {
+        this.score = 0;
+        const scorePanelX = 16;
+        const scorePanelY = 16;
+        const scorePanelW = 160;
+        const scorePanelH = 100;
+
+        this.scorePanelBg = this.add.graphics();
+        this.scorePanelBg.lineStyle(2, 0xFFD700, 0.75);
+        this.scorePanelBg.fillStyle(0x05091f, 0.92);
+        this.scorePanelBg.fillRoundedRect(scorePanelX, scorePanelY, scorePanelW, scorePanelH, 10);
+        this.scorePanelBg.strokeRoundedRect(scorePanelX, scorePanelY, scorePanelW, scorePanelH, 10);
+
+        this.scoreLabelText = this.add.text(scorePanelX + 14, scorePanelY + 10, 'SCORE', {
+            fontFamily: 'Comic Sans MS',
+            fontSize: '11px',
+            color: '#FFD700',
+            alpha: 0.6,
+            letterSpacing: 3,
+        });
+        this.scoreLabelText.setAlpha(0.6);
+
+        this.scoreText = this.add.text(scorePanelX + 14, scorePanelY + 26, '0', {
+            fontFamily: 'Comic Sans MS',
+            fontSize: '34px',
+            color: '#FFD700',
+        });
+
+        // Divider line
+        this.scoreDivider = this.add.graphics();
+        this.scoreDivider.lineStyle(1, 0xFFD700, 0.2);
+        this.scoreDivider.beginPath();
+        this.scoreDivider.moveTo(scorePanelX + 10, scorePanelY + 70);
+        this.scoreDivider.lineTo(scorePanelX + scorePanelW - 10, scorePanelY + 70);
+        this.scoreDivider.strokePath();
+
+        this.bestLabelText = this.add.text(scorePanelX + 14, scorePanelY + 76, 'BEST', {
+            fontFamily: 'Comic Sans MS',
+            fontSize: '10px',
+            color: '#FFD700',
+        }).setAlpha(0.45);
+
+        this.currentHighScore =  parseInt(localStorage.getItem('kataHanabiHighScore') ?? '0');
+        this.isNewHighScore = false; // flag to track if current score is a new high score
+        this.bestScoreText = this.add.text(scorePanelX + scorePanelW - 14, scorePanelY + 74, this.currentHighScore.toLocaleString(), {
+            fontFamily: 'Comic Sans MS',
+            fontSize: '14px',
+            color: '#FFD700',
+        }).setOrigin(1, 0).setAlpha(0.55);
+    }
+    
     /**
      * Create and position the combo streak display
      */
@@ -445,60 +707,147 @@ export default class PlayScene extends Phaser.Scene {
             onComplete: () => this.comboCountText.setColor('#FFD700')
         });
     }
- 
 
     /**
-     * Create score display in top-left corner, with current score and best score
+     * Create timer
      */
-        setupScore() {
-        this.score = 0;
-        const scorePanelX = 16;
-        const scorePanelY = 16;
-        const scorePanelW = 160;
-        const scorePanelH = 100;
+    setupTimer() {
+        this.timeLeft = 60; // seconds
+        this.totalTime = 60;
 
-        this.scorePanelBg = this.add.graphics();
-        this.scorePanelBg.lineStyle(2, 0xFFD700, 0.75);
-        this.scorePanelBg.fillStyle(0x05091f, 0.92);
-        this.scorePanelBg.fillRoundedRect(scorePanelX, scorePanelY, scorePanelW, scorePanelH, 10);
-        this.scorePanelBg.strokeRoundedRect(scorePanelX, scorePanelY, scorePanelW, scorePanelH, 10);
+        const R  = 38;
+        this.moonR = R;
 
-        this.scoreLabelText = this.add.text(scorePanelX + 14, scorePanelY + 10, 'SCORE', {
+        // Position in Phaser coords
+        const phaserCX = this.scale.width - 70;
+        const phaserCY = 70;
+
+        // Create a small HTML canvas overlay on top of the Phaser canvas
+        const size = (R + 26) * 2; // enough room for halos
+        this.moonCanvas = document.createElement('canvas');
+        this.moonCanvas.width  = size;
+        this.moonCanvas.height = size;
+        this.moonCanvas.style.cssText = `
+            position: absolute;
+            pointer-events: none;
+            left: ${phaserCX - size / 2}px;
+            top:  ${phaserCY - size / 2}px;
+        `;
+
+        // Insert it as a sibling of the Phaser canvas, inside the same parent
+        const phaserCanvas = this.sys.game.canvas;
+        phaserCanvas.parentElement.style.position = 'relative';
+        phaserCanvas.parentElement.appendChild(this.moonCanvas);
+
+        this.moonCtx = this.moonCanvas.getContext('2d');
+        this.moonLocalCX = size / 2; // centre in local canvas coords
+        this.moonLocalCY = size / 2;
+
+        // Label below moon (still a Phaser text object)
+        this.timerText = this.add.text(phaserCX, phaserCY + R + 16, `${this.timeLeft}s`, {
+            fontSize: '16px',
+            color: '#aaccee',
             fontFamily: 'Comic Sans MS',
-            fontSize: '11px',
-            color: '#FFD700',
-            alpha: 0.6,
-            letterSpacing: 3,
+        }).setOrigin(0.5).setDepth(9).setAlpha(0.8);
+
+        // Clean up overlay when scene shuts down (e.g. restart)
+        this.events.once('shutdown', () => {
+        if (this.moonCanvas) {
+            this.moonCanvas.remove();
+            this.moonCanvas = null;  // ← ADD THIS so the guard works
+            this.moonCtx = null;
+        }
+    });
+        this.updateTimer();
+
+        this.timerEvent = this.time.addEvent({
+            delay: 1000,
+            callback: this.onTimerTick,
+            callbackScope: this,
+            loop: true
         });
-        this.scoreLabelText.setAlpha(0.6);
+    }
 
-        this.scoreText = this.add.text(scorePanelX + 14, scorePanelY + 26, '0', {
-            fontFamily: 'Comic Sans MS',
-            fontSize: '34px',
-            color: '#FFD700',
-        });
+     /**
+     * Redraws the mask rect so the bright moon fill is visible
+     * only for the fraction of time remaining (fills from bottom up).
+     */
+    updateTimer() {
+        if (!this.moonCanvas) return;
 
-        // Divider line
-        this.scoreDivider = this.add.graphics();
-        this.scoreDivider.lineStyle(1, 0xFFD700, 0.2);
-        this.scoreDivider.beginPath();
-        this.scoreDivider.moveTo(scorePanelX + 10, scorePanelY + 70);
-        this.scoreDivider.lineTo(scorePanelX + scorePanelW - 10, scorePanelY + 70);
-        this.scoreDivider.strokePath();
+        const fraction = this.timeLeft / this.totalTime;
+        const cvs = this.moonCanvas;
+        cvs.width = cvs.width; // hard clear
+        const ctx = cvs.getContext('2d');
+        const cx  = this.moonLocalCX;
+        const cy  = this.moonLocalCY;
+        const R   = this.moonR;
 
-        this.bestLabelText = this.add.text(scorePanelX + 14, scorePanelY + 76, 'BEST', {
-            fontFamily: 'Comic Sans MS',
-            fontSize: '10px',
-            color: '#FFD700',
-        }).setAlpha(0.45);
+        // Halos
+        ctx.beginPath();
+        ctx.arc(cx, cy, R + 22, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(212,238,255,0.07)';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(cx, cy, R + 12, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(212,238,255,0.12)';
+        ctx.fill();
 
-        this.currentHighScore =  parseInt(localStorage.getItem('kataHanabiHighScore') ?? '0');
-        this.isNewHighScore = false; // flag to track if current score is a new high score
-        this.bestScoreText = this.add.text(scorePanelX + scorePanelW - 14, scorePanelY + 74, this.currentHighScore.toLocaleString(), {
-            fontFamily: 'Comic Sans MS',
-            fontSize: '14px',
-            color: '#FFD700',
-        }).setOrigin(1, 0).setAlpha(0.55);
+        // Clip all moon drawing to circle boundary
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, 0, Math.PI * 2);
+        ctx.clip();
+
+        // Dark base
+        ctx.fillStyle = '#0a1228';
+        ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+
+        if (fraction > 0) {
+            // tX: -R = full moon, 0 = half moon, +R = new moon
+            const tX = R * (1 - fraction * 2);
+            const STEPS = 120;
+
+            ctx.beginPath();
+            // Right semicircle top → bottom
+            for (let i = 0; i <= STEPS; i++) {
+                const a = -Math.PI / 2 + Math.PI * i / STEPS;
+                const x = cx + Math.cos(a) * R;
+                const y = cy + Math.sin(a) * R;
+                i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+            }
+            // Terminator ellipse bottom → top (NO closePath!)
+            for (let i = 0; i <= STEPS; i++) {
+                const a = Math.PI / 2 - Math.PI * i / STEPS;
+                ctx.lineTo(cx + Math.cos(a) * tX, cy + Math.sin(a) * R);
+            }
+            // No closePath — path meets naturally at the top
+
+            ctx.fillStyle = '#e8f4ff';
+            ctx.fill();
+        }
+
+        ctx.restore();
+
+        // Rim
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(170,204,238,0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+    }
+
+    /**
+     * Timer tick event
+     */
+    onTimerTick() {
+        if (this.gameState === 'gameOver') return;
+
+        this.timeLeft--;
+        this.updateTimer();                       
+        this.timerText.setText(`${this.timeLeft}s`);
+
+        if (this.timeLeft <= 0) this.endGame();
     }
 
     /** 
@@ -645,327 +994,6 @@ export default class PlayScene extends Phaser.Scene {
             this.accuracyText,this.longestComboText,
             this.restartBtnBg, this.restartPromptText, this.restartBtnZone
         ]);
-    }
-
-    /**
-     * Pick a new target word based on current length tier
-     */ 
-    pickTargetWord() {
-        const tier = SCORE_TIERS[this.currentTierIndex];
-
-        // Collect all buckets whose length falls within [minLen, maxLen]
-        let pool = this.wordLengths
-            .filter(len => len >= tier.minLen && len <= tier.maxLen)
-            .flatMap(len => this.wordBuckets[len]);
- 
-        // Fallback: if no words exist in that range, use the closest available bucket
-        if (pool.length === 0) {
-            const closest = this.wordLengths.reduce((prev, len) =>
-                Math.abs(len - tier.minLen) < Math.abs(prev - tier.minLen) ? len : prev
-            );
-            pool = this.wordBuckets[closest];
-        }
- 
-        return Phaser.Math.RND.pick(pool);
-    }
- 
-    
-    /**
-     * Update the target word displayed in the box, and reset user input
-     */
-    setTargetWord() {
-        this.targetWord = this.pickTargetWord();
-        
-        const probe = this.add.text(0, -200, this.targetWord, {
-        fontFamily: 'Comic Sans MS',
-        fontSize: WORD_FONT_SIZE,
-        });
-        const fullWordWidth = probe.width;
-        probe.destroy();
-
-        // Recompute start X to center this word in the box
-        this.targetWordStartX = this.wordBoxX + (WORD_BOX_WIDTH - fullWordWidth) / 2;
-
-        const textY = this.wordBoxY + WORD_BOX_HEIGHT / 2;
-
-        this.typedText.setText('');
-        this.typedText.setPosition(this.targetWordStartX, textY);
-
-        this.remainingText.setText(this.targetWord);
-        this.remainingText.setPosition(this.targetWordStartX, textY);
-    }
-    
-    /**
-     * Handle keyboard input
-     */
-    handleKey(event) {
-        if (event.repeat) {
-            return;
-        }
-
-        if (this.gameState === "playing") {
-            const key = event.key.toLowerCase();    // Normalize to lowercase
-        
-            // Only process a-z or space keys
-            if (/^[a-z ]$/.test(key)) {
-                this.totalKeystrokes++;
-
-                // Check if key matches next letter in target word
-                if (key === this.targetWord.charAt(this.userInput.length)) {
-                    this.userInput += key;                                              // Append key to user input
-                    this.typedText.setText(this.userInput);
-                    this.remainingText.setText(this.targetWord.slice(this.userInput.length));
-                    this.remainingText.setX(this.typedText.x + this.typedText.width); // shift right by typed portion width
-
-                    // Accuracy tracking
-                    this.correctKeystrokes++;
-                } else {
-                    this.breakCombo(); // reset combo on mistake
-                    const originalX = this.wordBox.x;
-
-                    // Shake the word box horizontally to indicate error
-                    this.tweens.add({
-                        targets: this.wordBox,
-                        x: originalX + 10,
-                        duration: 35,
-                        yoyo: true,
-                        repeat: 3,
-                        onComplete: () => {
-                            this.wordBox.x = originalX;
-                        }
-                    });
-                }
-
-                // Check if user input matches target word
-                if (this.userInput === this.targetWord) {
-                    // Increment score based on word length
-                    const basePoints  = WORD_SCORES[this.targetWord.length] ?? 600;
-                    const multiplier =  Math.min(Math.floor(this.comboCount / 5) + 1, 5); // combo multiplier increases every 5 words, up to 5x
-                    const earnedPoints = basePoints * multiplier;
-                    this.score += earnedPoints;
-                    this.scoreText.setText(this.score.toLocaleString());
-
-                   if (this.score > this.currentHighScore) {
-                        this.currentHighScore = this.score; // update cache so this only triggers once per threshold cross
-                        this.isNewHighScore = true;
-                        this.bestScoreText.setText(this.score.toLocaleString());
-                        this.bestScoreText.setAlpha(0.85);
-                        this.bestLabelText.setAlpha(0.85);
-                    }
-
-                    // Floating score popup
-                    const popX = this.wordBoxX + WORD_BOX_WIDTH / 2;
-                    const popY = this.wordBoxY - 20;
-                    const popText = this.add.text(popX, popY, `+${earnedPoints}`, {
-                        fontFamily: 'Comic Sans MS',
-                        fontSize: '32px',
-                        color: '#FFD700',
-                        stroke: '#05091f',
-                        strokeThickness: 4,
-                    }).setOrigin(0.5, 1).setDepth(5);
-
-                    this.tweens.add({
-                        targets: popText,
-                        y: popY - 80,
-                        alpha: 0,
-                        duration: 900,
-                        ease: 'Sine.Out',
-                        onComplete: () => popText.destroy()
-                    });
-
-                    // Advance tier index if score has crossed the next threshold
-                    const nextTier = SCORE_TIERS[this.currentTierIndex + 1];
-                    if (nextTier && this.score >= nextTier.minScore) {
-                        this.currentTierIndex++;
-                    }
-
-                    this.incrementCombo();
-
-                    // Stop moving launcher temporarily
-                    this.launcher.isMoving = false;
-
-                    // Launch firework
-                    this.launchFirework();
-
-                    // Select new target word
-                    this.setTargetWord();
-
-                    // Clear user input
-                    this.userInput = '';
-                }
-            }
-        }
-
-    }
-
-    /**
-     * Launch firework from (x, y)
-     */
-    launchFirework() {
-        this.launcher.setTexture('redLauncherFired');
-        this.launcher.angle = Phaser.Math.Between(-30, 30); // slight random angle
-        
-        // Move rocket up using a tween
-        this.tweens.add({
-            targets: this.launcher,
-            y: Phaser.Math.Between(this.launcherYInitial - 400, this.launcherYInitial - 100),  // height of the launch
-            duration: 800,
-            ease: 'Power2',
-            onComplete: () => {
-                this.launcher.setVisible(false);
-                // explode when reached top
-                this.explodeFirework(this.launcher.x, this.launcher.y, this.targetWord.length);
-
-                // Reset launcher position after explosion
-                this.time.delayedCall(600, () => {
-                    this.launcher.setTexture('redLauncher');
-                    this.launcher.setVisible(true);
-                    this.launcher.angle = 0;
-                    this.launcher.x = this.launcherXInitial;
-                    this.launcher.y = this.launcherYInitial;
-                    this.launcher.isMoving = true;
-                });
-            }
-        });
-    }
-
-    /**
-     * Create firework explosion at (x, y)
-     */
-    explodeFirework(x, y, wordLength) {
-        // 3 palette variants per word length — one is chosen randomly each time
-       const palettes = {  3: [
-                [ 0x00BFFF, 0x1E90FF, 0xFFFFFF, 0x87CEEB ], // icy blue + white
-                [ 0x00FFFF, 0x00CED1, 0x7FFFD4, 0xE0FFFF ], // cyan/aqua
-                [ 0x191970, 0x4169E1, 0x00008B, 0xADD8E6 ], // deep navy + pale
-            ],
-            4: [
-                [ 0x00FF7F, 0x7CFC00, 0xFFFFFF, 0xADFF2F ], // electric lime + white
-                [ 0x00FA9A, 0x00FF00, 0x7FFF00, 0x66CDAA ], // mint/spring
-                [ 0x006400, 0x228B22, 0x90EE90, 0x00FF00 ], // dark to bright green
-            ],
-            5: [
-                [ 0xFFD700, 0xFF8C00, 0xFFFFFF, 0xFFEC8B ], // gold + white flash
-                [ 0xFF0000, 0xFF6347, 0xFF4500, 0xFFDAB9 ], // red/tomato
-                [ 0xFFFF00, 0xFFF44F, 0xFFD700, 0xFFFACD ], // bright yellow
-            ],
-            6: [
-                [ 0xFF1493, 0xFF69B4, 0xFFFFFF, 0xFFB6C1 ], // hot pink + white
-                [ 0xFF00FF, 0x8B008B, 0xFF69B4, 0xEE00EE ], // magenta/dark
-                [ 0xFF007F, 0xDC143C, 0xFF6EB4, 0xFFC0CB ], // rose/crimson
-            ],
-            7: [
-                [ 0x9400D3, 0xDA70D6, 0xFFFFFF, 0xEE82EE ], // purple + white burst
-                [ 0x4B0082, 0x8A2BE2, 0x00BFFF, 0xD8BFD8 ], // indigo + blue accent
-                [ 0xFF00FF, 0xC71585, 0xFFD700, 0xDDA0DD ], // violet + gold clash
-            ],
-        };
-
-        const defaultPalettes = [
-            [ 0xFF0000, 0xFFD700, 0x00FF00, 0x00BFFF, 0xFF00FF ], // full spectrum
-            [ 0xFF4500, 0xFFFFFF, 0x00BFFF, 0xFF1493, 0x7FFF00 ], // vivid clash
-            [ 0xFFD700, 0xFF0000, 0x00CED1, 0x9400D3, 0xFF7F00 ], // warm/cool contrast
-        ];
- 
- 
-        const colorPalette = palettes[wordLength] ?? defaultPalettes;
-        const fireworkColor = Phaser.Math.RND.pick(colorPalette);
-
-        const emitter = this.add.particles(x, y, 'spark', {
-            speed: { min: 250, max: 500 },
-            angle: { min: 0, max: 360 },
-            scale: { start: 0.5, end: 0 },
-            lifespan: { min: 300, max: 600 },
-            blendMode: 'ADD',
-            tint: fireworkColor
-        });
-
-        emitter.explode(50);
-        this.time.delayedCall(600, () => emitter.destroy());
-    }
-
-    /**
-     * Redraws the mask rect so the bright moon fill is visible
-     * only for the fraction of time remaining (fills from bottom up).
-     */
-    updateMoonTimer() {
-        if (!this.moonCanvas) return;
-
-        const fraction = this.timeLeft / this.totalTime;
-        const cvs = this.moonCanvas;
-        cvs.width = cvs.width; // hard clear
-        const ctx = cvs.getContext('2d');
-        const cx  = this.moonLocalCX;
-        const cy  = this.moonLocalCY;
-        const R   = this.moonR;
-
-        // Halos
-        ctx.beginPath();
-        ctx.arc(cx, cy, R + 22, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(212,238,255,0.07)';
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(cx, cy, R + 12, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(212,238,255,0.12)';
-        ctx.fill();
-
-        // Clip all moon drawing to circle boundary
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(cx, cy, R, 0, Math.PI * 2);
-        ctx.clip();
-
-        // Dark base
-        ctx.fillStyle = '#0a1228';
-        ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
-
-        if (fraction > 0) {
-            // tX: -R = full moon, 0 = half moon, +R = new moon
-            const tX = R * (1 - fraction * 2);
-            const STEPS = 120;
-
-            ctx.beginPath();
-            // Right semicircle top → bottom
-            for (let i = 0; i <= STEPS; i++) {
-                const a = -Math.PI / 2 + Math.PI * i / STEPS;
-                const x = cx + Math.cos(a) * R;
-                const y = cy + Math.sin(a) * R;
-                i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
-            }
-            // Terminator ellipse bottom → top (NO closePath!)
-            for (let i = 0; i <= STEPS; i++) {
-                const a = Math.PI / 2 - Math.PI * i / STEPS;
-                ctx.lineTo(cx + Math.cos(a) * tX, cy + Math.sin(a) * R);
-            }
-            // No closePath — path meets naturally at the top
-
-            ctx.fillStyle = '#e8f4ff';
-            ctx.fill();
-        }
-
-        ctx.restore();
-
-        // Rim
-        ctx.beginPath();
-        ctx.arc(cx, cy, R, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(170,204,238,0.45)';
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-    }
-
-    
-
-    /**
-     * Timer tick event
-     */
-    onTimerTick() {
-        if (this.gameState === 'gameOver') return;
-
-        this.timeLeft--;
-        this.updateMoonTimer();                       
-        this.timerText.setText(`${this.timeLeft}s`);
-
-        if (this.timeLeft <= 0) this.endGame();
     }
 
     /**
