@@ -1,6 +1,6 @@
-export default class StartMenuScene extends Phaser.Scene {
+export default class HanabiStartMenuScene extends Phaser.Scene {
     constructor() {
-        super({ key: 'StartMenuScene' });
+        super({ key: 'HanabiStartMenuScene' });
     }
 
     preload() {
@@ -226,7 +226,7 @@ export default class StartMenuScene extends Phaser.Scene {
         this.cameras.main.fadeOut(400, 0, 0, 0);
         this.cameras.main.once('camerafadeoutcomplete', () => {
             if (this._burstTimer) this._burstTimer.remove(false);
-            this.scene.start('PlayScene');
+            this.scene.start('HanabiPlayScene');
         });
     }
 }

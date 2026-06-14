@@ -1,8 +1,12 @@
 /**
  * Phaser game configuration for KataKata Hanabi
  */
-import HanabiStartMenuScene from './kata-kata-hanabi/src/scenes/StartMenuScene.js'
-import HanabiPlayScene from './kata-kata-hanabi/src/scenes/PlayScene.js'
+import MainMenuScene from './MainMenuScene.js'
+
+import HanabiStartMenuScene from './kata-kata-hanabi/src/scenes/HanabiStartMenuScene.js'
+import HanabiPlayScene from './kata-kata-hanabi/src/scenes/HanabiPlayScene.js'
+
+import PicnicPlayScene from './phonics-picnic/src/scenes/PlayScene.js'
 
 const config = {
     type: Phaser.AUTO,
@@ -21,8 +25,10 @@ const config = {
     },
 
     scene: [
+        MainMenuScene,
         HanabiStartMenuScene,
-        HanabiPlayScene
+        HanabiPlayScene,
+        PicnicPlayScene
     ]
 }
 

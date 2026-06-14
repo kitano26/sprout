@@ -23,9 +23,9 @@ const SCORE_TIERS = [
 // points awarded per word length (8+ defaults to 600)
 const WORD_SCORES = { 3: 100, 4: 150, 5: 225, 6: 325, 7: 450 };
 
-export default class PlayScene extends Phaser.Scene {
+export default class HanabiPlayScene extends Phaser.Scene {
     constructor() {
-        super({ key: 'PlayScene' });
+        super({ key: 'HanabiPlayScene' });
     }
 
     /**
