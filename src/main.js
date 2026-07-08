@@ -8,6 +8,9 @@ import HanabiPlayScene from './kata-kata-hanabi/src/scenes/HanabiPlayScene.js'
 
 import PicnicPlayScene from './phonics-picnic/src/scenes/PlayScene.js'
 
+import CapybaraStartScene from './capybara-catch/src/scenes/StartMenuScene.js'
+import CapybaraPlayScene from './capybara-catch/src/scenes/PlayScene.js'
+
 const config = {
     type: Phaser.AUTO,
     width: '100%',
@@ -28,7 +31,9 @@ const config = {
         MainMenuScene,
         HanabiStartMenuScene,
         HanabiPlayScene,
-        PicnicPlayScene
+        PicnicPlayScene,
+        CapybaraStartScene,
+        CapybaraPlayScene
     ]
 }
 

@@ -31,5 +31,17 @@ export default class MainMenuScene extends Phaser.Scene {
         picnicButton.on('pointerdown', () => {
             this.scene.start('PicnicPlayScene');
         });
+
+        const capybaraButton = this.add.text(400, 450, 'Capybara Game', {
+            fontSize: '24px',
+            backgroundColor: '#444',
+            padding: { x: 20, y: 10 }
+        })
+        .setOrigin(0.5)
+        .setInteractive({ useHandCursor: true });
+
+        capybaraButton.on('pointerdown', () => {
+            this.scene.start('CapybaraStartScene');
+        });
     }
 }
