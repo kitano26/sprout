@@ -29,7 +29,7 @@ export default class MainMenuScene extends Phaser.Scene {
         .setInteractive({ useHandCursor: true });
 
         picnicButton.on('pointerdown', () => {
-            this.scene.start('PicnicPlayScene');
+            this.scene.start('PicnicWorldSelectScene');
         });
 
         const capybaraButton = this.add.text(400, 450, 'Capybara Game', {

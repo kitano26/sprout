@@ -6,6 +6,8 @@ import MainMenuScene from './MainMenuScene.js'
 import HanabiStartMenuScene from './kata-kata-hanabi/src/scenes/HanabiStartMenuScene.js'
 import HanabiPlayScene from './kata-kata-hanabi/src/scenes/HanabiPlayScene.js'
 
+import PicnicWorldSelectScene from './phonics-picnic/src/scenes/WorldSelectScene.js'
+import PicnicLevelSelectScene from './phonics-picnic/src/scenes/LevelSelectScene.js'
 import PicnicPlayScene from './phonics-picnic/src/scenes/PlayScene.js'
 
 import CapybaraStartScene from './capybara-catch/src/scenes/StartMenuScene.js'
@@ -31,6 +33,8 @@ const config = {
         MainMenuScene,
         HanabiStartMenuScene,
         HanabiPlayScene,
+        PicnicWorldSelectScene,
+        PicnicLevelSelectScene,
         PicnicPlayScene,
         CapybaraStartScene,
         CapybaraPlayScene
