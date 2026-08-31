@@ -1,4 +1,5 @@
 import { WORD_LISTS } from '../data/words.js';
+import { drawOrchardScene } from '../orchardBackground.js';
 
 // All tuning values are in Scratch stage units (480x360 stage, 30 fps),
 // matching the original project, and get scaled to the real canvas at runtime.
@@ -15,14 +16,13 @@ const FALL_SPEED_STEP = 0.1;        // added whenever an item reaches the bottom
 const TARGET_WORD_CHANCE = 45;      // % chance a spawned item carries the target word
 const START_DELAY_MS = 1500;
 const FEEDBACK_MS = 700;            // how long the check/cross mark shows after a catch
-const STARTING_LIVES = 3;
+const STARTING_LIVES = 1;
 const HALLOWEEN_UNLOCK_SCORE = 15;  // score needed to unlock the secret Halloween stage
 
 const WALK_STEP = 5;                // stage px of movement per walk-cycle frame
 
 const MODES = {
     normal: {
-        bg: 'bg_game',
         bgGameOver: 'bg_gameover',
         bgHighScore: 'bg_newhighscore',
         item: 'orange',
@@ -34,7 +34,6 @@ const MODES = {
         highScoreKey: 'capybaraCatch.highScore.normal',
     },
     halloween: {
-        bg: 'bg_halloween',
         bgGameOver: 'bg_halloween_gameover',
         bgHighScore: 'bg_halloween_highscore',
         item: 'jackolantern',
@@ -43,7 +42,6 @@ const MODES = {
         highScoreKey: 'capybaraCatch.highScore.halloween',
     },
     christmas: {
-        bg: 'bg_christmas',
         bgGameOver: 'bg_christmas_gameover',
         bgHighScore: 'bg_christmas_highscore',
         item: 'present',
@@ -87,7 +85,7 @@ export default class PlayScene extends Phaser.Scene {
         this.lives = STARTING_LIVES;
         this.fallSpeed = FALL_SPEED_START;
 
-        this.add.image(W / 2, H / 2, this.mode.bg).setDisplaySize(W, H);
+        drawOrchardScene(this, W, H, this.SU, { trees: false });
 
         // Capybara: bottom-anchored so its feet sit on the ground line
         this.walkFrame = 0;
@@ -97,16 +95,27 @@ export default class PlayScene extends Phaser.Scene {
             .setScale(0.4 * this.SU)   // Scratch size 80% of double-resolution art
             .setDepth(20);
 
-        // HUD
+        // HUD — clean outlined score, no background block
         const hudStyle = {
             fontFamily: FONT,
-            fontSize: `${Math.round(18 * this.SU)}px`,
+            fontSize: `${Math.round(22 * this.SU)}px`,
+            fontStyle: 'bold',
             color: '#ffffff',
-            backgroundColor: '#e67e22',
-            padding: { x: 8 * this.SU, y: 3 * this.SU },
+            stroke: '#8a4b1f',
+            strokeThickness: Math.max(3, Math.round(4 * this.SU)),
         };
-        this.scoreText = this.add.text(12 * this.SU, 12 * this.SU, '', hudStyle).setDepth(40);
-        this.livesText = this.add.text(12 * this.SU, 44 * this.SU, '', hudStyle).setDepth(40);
+        this.scoreText = this.add.text(14 * this.SU, 12 * this.SU, '', hudStyle).setDepth(40);
+        this.scoreText.setShadow(0, 2 * this.SU, 'rgba(0, 0, 0, 0.25)', 4 * this.SU, false, true);
+
+        const heartSize = 30 * this.SU;
+        const heartGap = heartSize;
+        const heartsY = 44 * this.SU + this.scoreText.height * 0.5;
+        this.livesIcons = Array.from({ length: STARTING_LIVES }, (_, i) => {
+            const x = 12 * this.SU + heartSize / 2 + i * heartGap;
+            return this.add.image(x, heartsY, 'capy_heart')
+                .setDisplaySize(heartSize, heartSize)
+                .setDepth(40);
+        });
         this.updateHud();
 
         // Target word box (top center)
@@ -134,7 +143,7 @@ export default class PlayScene extends Phaser.Scene {
 
     updateHud() {
         this.scoreText.setText(`Score: ${this.score}`);
-        this.livesText.setText(`Lives: ${'❤'.repeat(Math.max(0, this.lives))}`);
+        this.livesIcons.forEach((icon, i) => icon.setAlpha(i < this.lives ? 1 : 0.2));
     }
 
     pickNewTarget() {
@@ -300,37 +309,104 @@ export default class PlayScene extends Phaser.Scene {
     gameOver() {
         const W = this.scale.width;
         const H = this.scale.height;
+        const cx = W / 2;
+        const cy = H / 2;
+        // Scale factor relative to the game's original 480x360 design resolution.
+        const SU = Math.min(W / 480, H / 360);
 
+        // ── Background: orange orchard ──────────────────────────────
+        drawOrchardScene(this, W, H, SU);
+
+        // hide gameplay elements
         for (const item of this.items) {
             item.sprite.setVisible(false);
             item.label.setVisible(false);
         }
+        this.capy.setVisible(false);
         this.targetBoxGfx.setVisible(false);
         this.targetText.setVisible(false);
+        this.scoreText.setVisible(false);
+        this.livesIcons.forEach(icon => icon.setVisible(false));
 
         this.sound.play('dundundunnn');
-        const overlay = this.add.image(W / 2, H / 2, this.mode.bgGameOver)
-            .setDisplaySize(W, H)
-            .setDepth(100);
+
+        // ── "GAME OVER" banner up top, themed to the orchard ───────
+        const gameOverBanner = this.add.text(cx, this.sy(150), 'GAME OVER', {
+            fontFamily: FONT,
+            fontSize: `${Math.round(44 * SU)}px`,
+            fontStyle: 'bold',
+            color: '#fff3e0',
+            stroke: '#c0531b',
+            strokeThickness: Math.max(4, Math.round(6 * SU)),
+        }).setOrigin(0.5).setDepth(101);
+        gameOverBanner.setShadow(0, 3 * SU, 'rgba(192, 83, 27, 0.55)', 8 * SU, false, true);
+        gameOverBanner.setScale(1.25).setAlpha(0);
+        this.tweens.add({ targets: gameOverBanner, scale: 1, alpha: 1, duration: 320, ease: 'Back.Out' });
 
         const highScore = this.loadHighScore();
-        const style = {
+        const isNewBest = this.score > highScore;
+        const bestValue = Math.max(highScore, this.score);
+
+        // ── Kata-style score card, themed to the orange orchard ─────
+        const U = this.SU;
+        const panelW = 320 * U;
+        const panelH = 176 * U;
+        const panelX = cx - panelW / 2;
+        const panelY = cy - panelH / 2 - 12 * U;
+        const r = 18 * U;
+
+        const panel = this.add.graphics().setDepth(100);
+        panel.fillStyle(0xfff7ec, 0.96);
+        panel.fillRoundedRect(panelX, panelY, panelW, panelH, r);
+        panel.lineStyle(3 * U, 0xe67e22, 0.95);
+        panel.strokeRoundedRect(panelX, panelY, panelW, panelH, r);
+        panel.lineStyle(1 * U, 0xe67e22, 0.3);
+        panel.strokeRoundedRect(panelX + 6 * U, panelY + 6 * U, panelW - 12 * U, panelH - 12 * U, r - 4 * U);
+
+        const glow = (t) => t.setShadow(0, 2 * U, 'rgba(255, 200, 120, 0.9)', 6 * U, false, true);
+        const label = (y, s, fs) => this.add.text(cx, panelY + y * U, s, {
             fontFamily: FONT,
-            fontSize: `${Math.round(28 * this.SU)}px`,
-            color: '#5533cc',
-            stroke: '#ffffff',
-            strokeThickness: 5 * this.SU,
-        };
-        this.add.text(W / 2, this.sy(30), `Score: ${this.score}`, style)
-            .setOrigin(0.5).setDepth(101);
-        this.add.text(W / 2, this.sy(-10), `High Score: ${Math.max(highScore, this.score)}`, style)
-            .setOrigin(0.5).setDepth(101);
+            fontSize: `${Math.round(fs * U)}px`,
+            fontStyle: 'bold',
+            color: '#c67a2e',
+        }).setOrigin(0.5).setDepth(101).setAlpha(0.8);
+
+        label(26, 'SCORE', 13);
+        glow(this.add.text(cx, panelY + 58 * U, `${this.score}`, {
+            fontFamily: FONT,
+            fontSize: `${Math.round(46 * U)}px`,
+            fontStyle: 'bold',
+            color: '#7a4a1f',
+        }).setOrigin(0.5).setDepth(101));
+
+        this.add.graphics().setDepth(101)
+            .lineStyle(1 * U, 0xe67e22, 0.35)
+            .lineBetween(cx - 110 * U, panelY + 92 * U, cx + 110 * U, panelY + 92 * U);
+
+        label(112, 'BEST', 12);
+        this.add.text(cx, panelY + 138 * U, `${bestValue}`, {
+            fontFamily: FONT,
+            fontSize: `${Math.round(26 * U)}px`,
+            fontStyle: 'bold',
+            color: '#a56a30',
+        }).setOrigin(0.5).setDepth(101);
+
+        // "NEW BEST!" badge — hidden until the win stinger fires
+        this.newBestBadge = this.add.text(cx, panelY - 4 * U, '🌟 NEW BEST! 🌟', {
+            fontFamily: FONT,
+            fontSize: `${Math.round(18 * U)}px`,
+            fontStyle: 'bold',
+            color: '#ffffff',
+            backgroundColor: '#f4a53b',
+            padding: { x: 12 * U, y: 4 * U },
+        }).setOrigin(0.5).setDepth(102).setVisible(false);
 
         this.time.delayedCall(2200, () => {
             let extraDelay = 0;
-            if (this.score > highScore) {
+            if (isNewBest) {
                 this.saveHighScore(this.score);
-                overlay.setTexture(this.mode.bgHighScore).setDisplaySize(W, H);
+                this.newBestBadge.setVisible(true).setAlpha(0);
+                this.tweens.add({ targets: this.newBestBadge, alpha: 1, duration: 300, ease: 'Sine.Out' });
                 this.sound.play('victory');
                 extraDelay = 2000;
             }
@@ -373,26 +449,72 @@ export default class PlayScene extends Phaser.Scene {
 
     showEndButtons() {
         const W = this.scale.width;
-        const buttonStyle = {
-            fontFamily: FONT,
-            fontSize: `${Math.round(20 * this.SU)}px`,
-            color: '#ffffff',
-            backgroundColor: '#444444',
-            padding: { x: 20 * this.SU, y: 10 * this.SU },
+        const U = this.SU;
+        const cy = this.scale.height / 2;
+        const y = cy + 132 * U;   // clear of the score card (bottom sits at ~cy + 76U)
+        const d = 56 * U;
+
+        this.makeOrangeButton(W / 2 - 66 * U, y, d, U, 'Play\nAgain',
+            () => this.scene.restart({ theme: this.theme }));
+        this.makeOrangeButton(W / 2 + 66 * U, y, d, U, 'Menu',
+            () => this.scene.start('CapybaraStartScene'));
+    }
+
+    /** A round orange button matching the start menu, with a centered label. */
+    makeOrangeButton(cx, cy, diameter, U, label, onClick) {
+        const radius = diameter / 2;
+        const colors = { normal: 0xffc79a, hover: 0xffa565, stroke: 0xe8823a };
+        const g = this.add.graphics().setPosition(cx, cy).setDepth(101);
+
+        const draw = (hover) => {
+            g.clear();
+            // Soft drop shadow
+            g.fillStyle(0x000000, 0.08);
+            g.fillEllipse(0, radius * 0.85, radius * 1.3, radius * 0.32);
+            // Stem + leaf
+            g.fillStyle(0x6b4423, 1);
+            g.fillRoundedRect(-2 * U, -radius - 7 * U, 4 * U, 9 * U, 2 * U);
+            g.fillStyle(0x4a9147, 1);
+            g.beginPath();
+            g.moveTo(2 * U, -radius - 3 * U);
+            g.lineTo(18 * U, -radius - 10 * U);
+            g.lineTo(6 * U, -radius + 2 * U);
+            g.closePath();
+            g.fillPath();
+            // Rind
+            g.fillStyle(hover ? colors.hover : colors.normal, 1);
+            g.fillCircle(0, 0, radius);
+            g.lineStyle(2.5 * U, colors.stroke, 0.9);
+            g.strokeCircle(0, 0, radius);
+            // Gloss highlight + navel
+            g.fillStyle(0xffffff, 0.35);
+            g.fillEllipse(-radius * 0.32, -radius * 0.35, radius * 0.55, radius * 0.35);
+            g.fillStyle(colors.stroke, 0.5);
+            g.fillCircle(0, radius * 0.72, radius * 0.09);
         };
+        draw(false);
 
-        const again = this.add.text(W / 2 - 90 * this.SU, this.sy(-110), 'Play Again', buttonStyle)
-            .setOrigin(0.5).setDepth(101).setInteractive({ useHandCursor: true });
-        again.on('pointerdown', () => {
+        const text = this.add.text(cx, cy, label, {
+            fontFamily: FONT,
+            fontSize: `${Math.round(11 * U)}px`,
+            fontStyle: 'bold',
+            color: '#4a3b63',
+            align: 'center',
+            wordWrap: { width: diameter * 0.9 },
+        }).setOrigin(0.5).setDepth(102);
+
+        g.setInteractive({
+            hitArea: new Phaser.Geom.Circle(0, 0, radius),
+            hitAreaCallback: Phaser.Geom.Circle.Contains,
+            useHandCursor: true,
+        });
+        g.on('pointerover', () => draw(true));
+        g.on('pointerout', () => draw(false));
+        g.on('pointerdown', () => {
             this.sound.play('pop');
-            this.scene.restart({ theme: this.theme });
+            onClick();
         });
 
-        const menu = this.add.text(W / 2 + 90 * this.SU, this.sy(-110), 'Menu', buttonStyle)
-            .setOrigin(0.5).setDepth(101).setInteractive({ useHandCursor: true });
-        menu.on('pointerdown', () => {
-            this.sound.play('pop');
-            this.scene.start('CapybaraStartScene');
-        });
+        return [g, text];
     }
 }
