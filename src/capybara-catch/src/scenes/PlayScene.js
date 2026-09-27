@@ -10,13 +10,17 @@ const GROUND_Y = -160;              // where the capybaras' feet sit
 const ITEM_SPAWN_Y = 180;
 const ITEM_DESPAWN_Y = -160;
 const ITEM_LANES = [[-238, -79], [-78, 79], [80, 238]];
+const ITEM_SPEED_VARIANCE = 0.12;   // each item falls up to 12% slower than the base fall speed, never faster
+const ITEM_SPAWN_STAGGER = 140;     // max extra stage px above the top an item can start
+const ITEM_SCALE_CAP = 1.4;         // max play-piece size relative to the height-based scale
 const FALL_SPEED_START = 1;         // px per Scratch frame
 const FALL_SPEED_MAX = 8;
-const FALL_SPEED_STEP = 0.1;        // added whenever an item reaches the bottom
+const FALL_SPEED_STEP = 0.25;       // added every FALL_SPEED_POINTS points scored
+const FALL_SPEED_POINTS = 3;
 const TARGET_WORD_CHANCE = 45;      // % chance a spawned item carries the target word
 const START_DELAY_MS = 1500;
 const FEEDBACK_MS = 700;            // how long the check/cross mark shows after a catch
-const STARTING_LIVES = 1;
+const STARTING_LIVES = 3;
 const HALLOWEEN_UNLOCK_SCORE = 15;  // score needed to unlock the secret Halloween stage
 
 const WALK_STEP = 5;                // stage px of movement per walk-cycle frame
@@ -76,6 +80,10 @@ export default class PlayScene extends Phaser.Scene {
         this.SV = H / 360;                      // vertical position scale
         this.sx = (x) => (x + 240) / 480 * W;
         this.sy = (y) => (180 - y) / 360 * H;
+        // Play-piece scale: sits between height- and width-based scaling so
+        // wide screens get bigger oranges/capybara instead of empty space,
+        // capped so ultra-wide screens don't blow them up.
+        this.IU = Math.min(Math.sqrt(this.SH * this.SV), this.SU * ITEM_SCALE_CAP);
 
         this.mode = MODES[this.theme] || MODES.normal;
         this.words = WORD_LISTS[this.theme];
@@ -92,7 +100,7 @@ export default class PlayScene extends Phaser.Scene {
         this.walkDistance = 0;
         this.capy = this.add.sprite(this.sx(4), this.sy(GROUND_Y), this.mode.frames[0])
             .setOrigin(0.5, 1)
-            .setScale(0.4 * this.SU)   // Scratch size 80% of double-resolution art
+            .setScale(0.4 * this.IU)   // Scratch size 80% of double-resolution art
             .setDepth(20);
 
         // HUD — clean outlined score, no background block
@@ -122,9 +130,11 @@ export default class PlayScene extends Phaser.Scene {
         this.targetBoxGfx = this.add.graphics().setDepth(30).setVisible(false);
         this.targetText = this.add.text(W / 2, this.sy(155), '', {
             fontFamily: FONT,
-            fontSize: `${Math.round(26 * this.SU)}px`,
-            color: '#333333',
+            fontSize: `${Math.round(20 * this.SU)}px`,
+            fontStyle: 'bold',
+            color: '#7a4a1f',
         }).setOrigin(0.5).setDepth(31).setVisible(false);
+        this.targetText.setShadow(0, 2 * this.SU, 'rgba(255, 200, 120, 0.9)', 6 * this.SU, false, true);
 
         this.cursors = this.input.keyboard.createCursorKeys();
         this.input.keyboard.on('keydown-ESC', () => {
@@ -146,62 +156,127 @@ export default class PlayScene extends Phaser.Scene {
         this.livesIcons.forEach((icon, i) => icon.setAlpha(i < this.lives ? 1 : 0.2));
     }
 
+    /**
+     * Targets come from a shuffled bag so every word gets a turn before any
+     * repeats, and the same prompt never shows twice in a row across refills.
+     */
     pickNewTarget() {
-        this.targetIndex = Phaser.Math.Between(0, this.words.jp.length - 1);
+        if (!this.targetBag || this.targetBag.length === 0) {
+            this.targetBag = Phaser.Utils.Array.Shuffle([...this.words.jp.keys()]);
+            const last = this.targetBag.length - 1;
+            if (last > 0 && this.targetBag[last] === this.targetIndex) {
+                [this.targetBag[0], this.targetBag[last]] = [this.targetBag[last], this.targetBag[0]];
+            }
+        }
+        this.targetIndex = this.targetBag.pop();
         this.targetText.setText(this.words.jp[this.targetIndex]).setVisible(true);
 
-        const padX = 24 * this.SU;
-        const padY = 10 * this.SU;
+        const padX = 16 * this.SU;
+        const padY = 6 * this.SU;
         const w = this.targetText.width + padX * 2;
         const h = this.targetText.height + padY * 2;
+        const U = this.SU;
+        const r = 12 * U;
+        const inset = 4 * U;
+        // Drawn around (0, 0) and placed at the text so the pop tween scales from the center
         this.targetBoxGfx.clear()
-            .fillStyle(0xffffff, 0.95)
-            .lineStyle(4 * this.SU, 0xe67e22, 1)
-            .fillRoundedRect(this.targetText.x - w / 2, this.targetText.y - h / 2, w, h, 12 * this.SU)
-            .strokeRoundedRect(this.targetText.x - w / 2, this.targetText.y - h / 2, w, h, 12 * this.SU)
+            // cream card with orange border + inner hairline, matching the score card
+            .fillStyle(0xfff7ec, 0.97)
+            .fillRoundedRect(-w / 2, -h / 2, w, h, r)
+            .lineStyle(3 * U, 0xe67e22, 0.95)
+            .strokeRoundedRect(-w / 2, -h / 2, w, h, r)
+            .lineStyle(1 * U, 0xe67e22, 0.35)
+            .strokeRoundedRect(-w / 2 + inset, -h / 2 + inset, w - inset * 2, h - inset * 2, r - inset)
+            .setPosition(this.targetText.x, this.targetText.y)
             .setVisible(true);
+
+        // Little pop each time a new target appears
+        const targets = [this.targetBoxGfx, this.targetText];
+        this.tweens.killTweensOf(targets);
+        targets.forEach((t) => t.setScale(0.85));
+        this.tweens.add({ targets, scale: 1, duration: 260, ease: 'Back.Out' });
     }
 
-    /** 45% of the time an item carries the target word, otherwise a random one. */
-    rollWordIndex() {
-        if (Phaser.Math.Between(1, 100) < TARGET_WORD_CHANCE) return this.targetIndex;
-        return Phaser.Math.Between(0, this.words.en.length - 1);
+    isTargetWord(index) {
+        // Compare by text: some lists contain the same English word twice
+        return this.words.en[index] === this.words.en[this.targetIndex];
+    }
+
+    /**
+     * 45% of the time an item carries the target word, otherwise a distractor.
+     * Words already showing on other items are skipped so the lanes never
+     * display the same word at once.
+     */
+    rollWordIndex(item) {
+        const onScreen = new Set(this.items.filter((other) => other !== item)
+            .map((other) => this.words.en[other.wordIndex]));
+        const targetWord = this.words.en[this.targetIndex];
+        if (!onScreen.has(targetWord) && Phaser.Math.Between(1, 100) <= TARGET_WORD_CHANCE) {
+            return this.targetIndex;
+        }
+        const candidates = [...this.words.en.keys()].filter((i) => !this.isTargetWord(i));
+        const fresh = candidates.filter((i) => !onScreen.has(this.words.en[i]));
+        return Phaser.Utils.Array.GetRandom(fresh.length ? fresh : candidates);
     }
 
     spawnItem(lane) {
         const sprite = this.add.image(0, 0, this.mode.item)
-            .setScale(0.25 * this.SU)   // Scratch size 50% of double-resolution art
+            .setScale(0.25 * this.IU)   // Scratch size 50% of double-resolution art
             .setDepth(10);
         const label = this.add.text(0, 0, '', {
             fontFamily: FONT,
-            fontSize: `${Math.round(16 * this.SU)}px`,
-            color: '#333333',
-            backgroundColor: '#ffffff',
-            padding: { x: 8 * this.SU, y: 3 * this.SU },
+            fontSize: `${Math.round(16 * this.IU)}px`,
+            color: '#5f4634',
+            padding: { x: 8 * this.IU, y: 3 * this.IU },
         }).setOrigin(0.5).setDepth(11);
+        // Rounded white pill behind the word, redrawn to fit whenever the word changes
+        const labelBg = this.add.graphics().setDepth(10.5);
 
-        const item = { sprite, label, lane, wordIndex: 0, frozen: false };
+        const item = { sprite, label, labelBg, lane, wordIndex: 0, frozen: false };
         this.items.push(item);
         this.resetItem(item);
     }
 
     resetItem(item) {
         item.frozen = false;
-        item.wordIndex = this.rollWordIndex();
+        item.wordIndex = this.rollWordIndex(item);
         item.sprite.setTexture(this.mode.item);
-        item.sprite.setPosition(
-            this.sx(Phaser.Math.Between(item.lane[0], item.lane[1])),
-            this.sy(ITEM_SPAWN_Y)
-        );
         item.label.setText(this.words.en[item.wordIndex]);
+        this.drawLabelBg(item);
+        // Inset the lane by half the wider of orange/label so the word stays fully
+        // on screen and doesn't spill into the next lane
+        const half = Math.max(item.sprite.displayWidth, item.label.width) / 2;
+        const laneLeft = this.sx(item.lane[0]) + half;
+        const laneRight = this.sx(item.lane[1]) - half;
+        const x = laneLeft < laneRight
+            ? Phaser.Math.Between(laneLeft, laneRight)
+            : (this.sx(item.lane[0]) + this.sx(item.lane[1])) / 2;
+        // Random start height and speed per drop so the lanes don't fall in lockstep
+        const stagger = Phaser.Math.FloatBetween(0, ITEM_SPAWN_STAGGER);
+        item.speedFactor = Phaser.Math.FloatBetween(1 - ITEM_SPEED_VARIANCE, 1);
+        item.sprite.setPosition(this.clampToScreenX(x, half), this.sy(ITEM_SPAWN_Y + stagger));
         this.positionLabel(item);
+    }
+
+    clampToScreenX(x, half) {
+        const W = this.scale.width;
+        return half * 2 >= W ? W / 2 : Phaser.Math.Clamp(x, half, W - half);
     }
 
     positionLabel(item) {
         item.label.setPosition(
-            item.sprite.x,
-            item.sprite.y - item.sprite.displayHeight / 2 - item.label.height / 2 - 2 * this.SU
+            this.clampToScreenX(item.sprite.x, item.label.width / 2),
+            item.sprite.y - item.sprite.displayHeight / 2 - item.label.height / 2 - 2 * this.IU
         );
+        item.labelBg.setPosition(item.label.x, item.label.y);
+    }
+
+    drawLabelBg(item) {
+        const w = item.label.width;
+        const h = item.label.height;
+        item.labelBg.clear()
+            .fillStyle(0xffffff, 1)
+            .fillRoundedRect(-w / 2, -h / 2, w, h, Math.min(10 * this.IU, h / 2));
     }
 
     capyArtRect() {
@@ -248,7 +323,7 @@ export default class PlayScene extends Phaser.Scene {
         for (const item of this.items) {
             if (item.frozen) continue;
 
-            item.sprite.y += this.fallSpeed * 30 * this.SV * dt;
+            item.sprite.y += this.fallSpeed * item.speedFactor * 30 * this.SV * dt;
             this.positionLabel(item);
 
             if (item.sprite.y > this.sy(ITEM_DESPAWN_Y)) {
@@ -267,10 +342,11 @@ export default class PlayScene extends Phaser.Scene {
 
     onCatch(item) {
         item.frozen = true;
-        const correct = item.wordIndex === this.targetIndex;
+        const correct = this.isTargetWord(item.wordIndex);
 
         if (correct) {
             this.score += 1;
+            this.fallSpeed = Math.min(FALL_SPEED_MAX, FALL_SPEED_START + Math.floor(this.score / FALL_SPEED_POINTS) * FALL_SPEED_STEP);
             this.sound.play('sfx_correct');
             item.sprite.setTexture('correct');
             this.pickNewTarget();
@@ -321,6 +397,7 @@ export default class PlayScene extends Phaser.Scene {
         for (const item of this.items) {
             item.sprite.setVisible(false);
             item.label.setVisible(false);
+            item.labelBg.setVisible(false);
         }
         this.capy.setVisible(false);
         this.targetBoxGfx.setVisible(false);
@@ -330,16 +407,16 @@ export default class PlayScene extends Phaser.Scene {
 
         this.sound.play('dundundunnn');
 
-        // ── "GAME OVER" banner up top, themed to the orchard ───────
+        // ── "GAME OVER" banner up top, matching the start-menu title ──
         const gameOverBanner = this.add.text(cx, this.sy(150), 'GAME OVER', {
             fontFamily: FONT,
-            fontSize: `${Math.round(44 * SU)}px`,
+            fontSize: `${Math.round(38 * SU)}px`,
             fontStyle: 'bold',
-            color: '#fff3e0',
-            stroke: '#c0531b',
-            strokeThickness: Math.max(4, Math.round(6 * SU)),
+            color: '#b25fd1',
+            stroke: '#ffffff',
+            strokeThickness: 5 * SU,
         }).setOrigin(0.5).setDepth(101);
-        gameOverBanner.setShadow(0, 3 * SU, 'rgba(192, 83, 27, 0.55)', 8 * SU, false, true);
+        gameOverBanner.setShadow(0, 0, '#ffc2ec', 16 * SU, true, true);
         gameOverBanner.setScale(1.25).setAlpha(0);
         this.tweens.add({ targets: gameOverBanner, scale: 1, alpha: 1, duration: 320, ease: 'Back.Out' });
 
@@ -392,14 +469,22 @@ export default class PlayScene extends Phaser.Scene {
         }).setOrigin(0.5).setDepth(101);
 
         // "NEW BEST!" badge — hidden until the win stinger fires
-        this.newBestBadge = this.add.text(cx, panelY - 4 * U, '🌟 NEW BEST! 🌟', {
+        const badgeText = this.add.text(0, 0, '🌟 NEW BEST! 🌟', {
             fontFamily: FONT,
             fontSize: `${Math.round(18 * U)}px`,
             fontStyle: 'bold',
-            color: '#ffffff',
-            backgroundColor: '#f4a53b',
-            padding: { x: 12 * U, y: 4 * U },
-        }).setOrigin(0.5).setDepth(102).setVisible(false);
+            color: '#735640',
+        }).setOrigin(0.5);
+        const badgeW = badgeText.width + 24 * U;
+        const badgeH = badgeText.height + 8 * U;
+        const badgeR = Math.min(12 * U, badgeH / 2);
+        const badgeBg = this.add.graphics();
+        badgeBg.fillStyle(0x67e175, 1);
+        badgeBg.fillRoundedRect(-badgeW / 2, -badgeH / 2, badgeW, badgeH, badgeR);
+        badgeBg.lineStyle(3 * U, 0x3fae4d, 0.95);
+        badgeBg.strokeRoundedRect(-badgeW / 2, -badgeH / 2, badgeW, badgeH, badgeR);
+        this.newBestBadge = this.add.container(cx, panelY - 4 * U, [badgeBg, badgeText])
+            .setDepth(102).setVisible(false);
 
         this.time.delayedCall(2200, () => {
             let extraDelay = 0;
@@ -422,29 +507,6 @@ export default class PlayScene extends Phaser.Scene {
             return;
         }
         this.showEndButtons();
-    }
-
-    /** Secret stage reveal: flash the 隠しステージ burst, then jump into Halloween mode. */
-    showHalloweenUnlock() {
-        const W = this.scale.width;
-        const H = this.scale.height;
-        const pow = this.add.image(W / 2, H / 2, 'pow1')
-            .setScale(0.25 * this.SU)
-            .setDepth(110);
-
-        let flashes = 0;
-        this.time.addEvent({
-            delay: 300,
-            repeat: 5,
-            callback: () => {
-                flashes += 1;
-                pow.setTexture(flashes % 2 === 0 ? 'pow1' : 'pow2');
-                this.sound.play('pop');
-                if (flashes === 6) {
-                    this.scene.restart({ theme: 'halloween' });
-                }
-            },
-        });
     }
 
     showEndButtons() {
@@ -516,5 +578,33 @@ export default class PlayScene extends Phaser.Scene {
         });
 
         return [g, text];
+    }
+
+    /*************************
+     * Holiday Stages
+     *************************/
+    
+    /***** HALLOWEEN *****/
+    // Secret stage reveal: flash the 隠しステージ burst, then jump into Halloween mode.
+    showHalloweenUnlock() {
+        const W = this.scale.width;
+        const H = this.scale.height;
+        const pow = this.add.image(W / 2, H / 2, 'pow1')
+            .setScale(0.25 * this.SU)
+            .setDepth(110);
+
+        let flashes = 0;
+        this.time.addEvent({
+            delay: 300,
+            repeat: 5,
+            callback: () => {
+                flashes += 1;
+                pow.setTexture(flashes % 2 === 0 ? 'pow1' : 'pow2');
+                this.sound.play('pop');
+                if (flashes === 6) {
+                    this.scene.restart({ theme: 'halloween' });
+                }
+            },
+        });
     }
 }
