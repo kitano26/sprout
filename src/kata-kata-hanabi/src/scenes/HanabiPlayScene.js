@@ -396,6 +396,52 @@ export default class HanabiPlayScene extends Phaser.Scene {
             fontSize: this._wordFontSize,
             color: 'rgb(0, 219, 69)'
         }).setOrigin(0, 0.5).setDepth(2); // bring to front of target word
+
+        // Next letter to type: highlighted so the player can see where they are
+        this.nextLetterText = this.add.text(this.targetWordStartX, textY, '', {
+            fontFamily: 'Comic Sans MS',
+            fontSize: this._wordFontSize,
+            fontStyle: 'bold',
+            color: '#ff7a00'
+        }).setOrigin(0, 0.5).setDepth(2);
+
+        // Blinking underline caret under the next letter
+        const fontPx = parseInt(this._wordFontSize, 10);
+        this._caretOffsetY = fontPx * 0.72;
+        this._caretHeight = Math.max(4, Math.round(fontPx * 0.12));
+        this.caret = this.add.rectangle(this.targetWordStartX, textY + this._caretOffsetY, 10, this._caretHeight, 0xff7a00)
+            .setOrigin(0, 0.5).setDepth(2);
+        this.caretBlink = this.tweens.add({
+            targets: this.caret,
+            alpha: 0.3,
+            duration: 450,
+            yoyo: true,
+            repeat: -1
+        });
+
+        this.updateTypingCursor('');
+    }
+
+    /**
+     * Lay out typed / next / remaining letters and move the caret under the next letter
+     */
+    updateTypingCursor(typed) {
+        const textY = this.wordBoxY + (this._wordBoxHeight ?? WORD_BOX_HEIGHT) / 2;
+        const next = this.targetWord.charAt(typed.length);
+
+        this.typedText.setText(typed).setPosition(this.targetWordStartX, textY);
+        this.nextLetterText.setText(next).setPosition(this.typedText.x + this.typedText.width, textY);
+        this.remainingText.setText(this.targetWord.slice(typed.length + 1))
+            .setPosition(this.nextLetterText.x + this.nextLetterText.width, textY);
+
+        const caretW = Math.max(this.nextLetterText.width, parseInt(this._wordFontSize, 10) * 0.4);
+        this.caret.setPosition(this.nextLetterText.x, textY + this._caretOffsetY);
+        this.caret.setSize(caretW, this._caretHeight);
+        this.caret.setVisible(next !== '');
+
+        // Keep the caret solid right after it moves, then resume blinking
+        this.caret.setAlpha(1);
+        this.caretBlink.restart();
     }
 
         /**
@@ -428,7 +474,6 @@ export default class HanabiPlayScene extends Phaser.Scene {
         this.targetWord = this.pickTargetWord();
 
         const boxW = this._wordBoxWidth ?? WORD_BOX_WIDTH;
-        const boxH = this._wordBoxHeight ?? WORD_BOX_HEIGHT;
         const fontSize = this._wordFontSize ?? WORD_FONT_SIZE;
         
         const probe = this.add.text(0, -200, this.targetWord, {
@@ -441,13 +486,7 @@ export default class HanabiPlayScene extends Phaser.Scene {
         // Recompute start X to center this word in the box
         this.targetWordStartX = this.wordBoxX + (boxW - fullWordWidth) / 2;
 
-        const textY = this.wordBoxY + boxH / 2;
-
-        this.typedText.setText('');
-        this.typedText.setPosition(this.targetWordStartX, textY);
-
-        this.remainingText.setText(this.targetWord);
-        this.remainingText.setPosition(this.targetWordStartX, textY);
+        this.updateTypingCursor('');
     }
 
      /**
@@ -468,9 +507,7 @@ export default class HanabiPlayScene extends Phaser.Scene {
                 // Check if key matches next letter in target word
                 if (key === this.targetWord.charAt(this.userInput.length)) {
                     this.userInput += key;                                              // Append key to user input
-                    this.typedText.setText(this.userInput);
-                    this.remainingText.setText(this.targetWord.slice(this.userInput.length));
-                    this.remainingText.setX(this.typedText.x + this.typedText.width); // shift right by typed portion width
+                    this.updateTypingCursor(this.userInput);
 
                     // Accuracy tracking
                     this.correctKeystrokes++;
@@ -1008,6 +1045,9 @@ export default class HanabiPlayScene extends Phaser.Scene {
         this.wordBox.setVisible(false); // Hide word box           
         this.typedText.setText('');
         this.remainingText.setText('');
+        this.nextLetterText.setText('');
+        this.caretBlink.stop();
+        this.caret.setVisible(false);
 
         this.scorePanelBg.setVisible(false);
         this.scoreLabelText.setVisible(false);  
