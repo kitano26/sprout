@@ -4,7 +4,11 @@ export default class MainMenuScene extends Phaser.Scene {
     }
 
     create() {
-        this.add.text(400, 90, 'Choose a Game', {
+        const W = this.scale.width;
+        const H = this.scale.height;
+        const cx = W / 2;
+
+        this.add.text(cx, H * 0.12, 'Choose a Game', {
             fontSize: '32px'
         }).setOrigin(0.5);
 
@@ -17,11 +21,15 @@ export default class MainMenuScene extends Phaser.Scene {
             { label: 'Sushi Spelling', scene: 'SushiStartScene' }
         ];
 
+        // Spread the buttons (plus the dev recorder) over the space below the title.
+        const top = H * 0.24;
+        const step = Math.min(65, (H * 0.94 - top) / games.length);
+
         games.forEach(({ label, scene }, i) => {
-            this.makeButton(400, 170 + i * 65, label, scene);
+            this.makeButton(cx, top + i * step, label, scene);
         });
 
-        this.makeButton(400, 170 + games.length * 65, '🖊 Template Recorder (dev)', 'TemplateRecorderScene', {
+        this.makeButton(cx, top + games.length * step, '🖊 Template Recorder (dev)', 'TemplateRecorderScene', {
             fontSize: '18px',
             backgroundColor: '#666',
             padding: { x: 16, y: 8 }
