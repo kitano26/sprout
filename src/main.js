@@ -30,7 +30,9 @@ const config = {
 	height: `100%`,
 	backgroundColor: "#0b1c2d",
     scale: {
-        mode: Phaser.Scale.FIT,
+        // RESIZE keeps the game the same size as the window, so the whole
+        // screen is used even when the window/pane is resized after load.
+        mode: Phaser.Scale.RESIZE,
         autoCenter: Phaser.Scale.CENTER_BOTH
     },
     physics: {
@@ -61,3 +63,24 @@ const config = {
 }
 
 const game = new Phaser.Game(config)
+
+// Scenes lay themselves out from this.scale.width/height in create(), so when
+// the window size changes we restart whatever is running (with the same init
+// data, e.g. the chosen level) to re-lay it out at the new size. Debounced so
+// dragging a window edge only triggers one restart.
+let resizeTimer = null
+let laidOutAt = null
+game.scale.on('resize', (gameSize) => {
+    const size = `${Math.round(gameSize.width)}x${Math.round(gameSize.height)}`
+    clearTimeout(resizeTimer)
+    resizeTimer = setTimeout(() => {
+        if (size === laidOutAt) return
+        laidOutAt = size
+        game.scene.getScenes(true).forEach((scene) => {
+            scene.scene.restart(scene.sys.settings.data)
+        })
+    }, 200)
+})
+game.events.once('ready', () => {
+    laidOutAt = `${Math.round(game.scale.width)}x${Math.round(game.scale.height)}`
+})
