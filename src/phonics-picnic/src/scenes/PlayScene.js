@@ -1,3 +1,6 @@
+import { getLevelLetters } from '../data/worldContent.js';
+import { getLetterAudioFile } from '../data/letterAudio.js';
+
 const ANT_SCALE = 0.25;
 const ANT_SPEED = 120;
 const TURN_INTERVAL_MIN = 800;
@@ -9,10 +12,23 @@ export default class PlayScene extends Phaser.Scene {
         super({ key: 'PicnicPlayScene' });
     }
 
+    init(data) {
+        this.world = data && data.world ? data.world : 1;
+        this.level = data && data.level ? data.level : 1;
+        this.letters = getLevelLetters(this.world, this.level);
+    }
+
     preload() {
         this.load.image('blueGinghamTile', './src/phonics-picnic/assets/images/blueGinghamTile.png');
         this.load.image('redAnt', './src/phonics-picnic/assets/images/redAnt.png');
         this.load.image('hand', './src/phonics-picnic/assets/images/hand.png');
+
+        this.letters.forEach((letter) => {
+            const file = getLetterAudioFile(letter);
+            if (file) {
+                this.load.audio(`snd_${letter}`, `./src/phonics-picnic/assets/audio/${file}.mp3`);
+            }
+        });
     }
 
     create() {
@@ -22,14 +38,36 @@ export default class PlayScene extends Phaser.Scene {
         this.textures.get('blueGinghamTile').setFilter(Phaser.Textures.FilterMode.NEAREST);
         this.add.tileSprite(0, 0, W, H, 'blueGinghamTile').setOrigin(0, 0);
 
-        // Create ants
         this.ants = [];
+
+        // Audio prompt + replay button (audio is the prompt, not text)
+        this.add.text(W / 2, 16, 'Listen and swat the matching ant!', {
+            fontFamily: 'Comic Sans MS',
+            fontSize: '20px',
+            color: '#ffffff',
+            stroke: '#000000',
+            strokeThickness: 4,
+        }).setOrigin(0.5, 0).setDepth(50);
+
+        const replayBtn = this.add.text(W / 2, 48, '🔊 Replay Sound', {
+            fontFamily: 'Comic Sans MS',
+            fontSize: '20px',
+            color: '#ffffff',
+            backgroundColor: '#2a5d34',
+            padding: { x: 12, y: 6 },
+        }).setOrigin(0.5, 0).setDepth(50).setInteractive({ useHandCursor: true });
+        replayBtn.on('pointerdown', () => this.playTargetSound());
+
+        this.pickNewTarget();
+
+        // Create ants
         for (let i = 0; i < ANT_COUNT; i++) {
             const x = Phaser.Math.Between(100, W - 100);
             const y = Phaser.Math.Between(100, H - 100);
+            const letter = Phaser.Utils.Array.GetRandom(this.letters);
 
             const sprite = this.physics.add.sprite(x, y, 'redAnt').setScale(ANT_SCALE);
-            const label = this.add.text(x, y - 20, 'a', {
+            const label = this.add.text(x, y - 20, letter, {
                 fontFamily: 'Comic Sans MS',
                 fontSize: '50px',
                 color: '#ffffff',
@@ -37,10 +75,11 @@ export default class PlayScene extends Phaser.Scene {
                 strokeThickness: 4,
             }).setOrigin(0.5);
 
-            const ant = { sprite, label, dirTimer: null, hit: false };
+            const ant = { sprite, label, letter, dirTimer: null, hit: false };
             this.ants.push(ant);
             this.pickNewDirection(ant);
         }
+        this.ensureTargetPresent();
 
         // Cursor
         this.sys.game.canvas.style.cursor = 'none';
@@ -58,6 +97,26 @@ export default class PlayScene extends Phaser.Scene {
             stroke: '#000000',
             strokeThickness: 4,
         }).setDepth(50);
+
+        this.add.text(W - 16, 16, `World ${this.world} - Level ${this.level}`, {
+            fontFamily: 'Comic Sans MS',
+            fontSize: '20px',
+            color: '#ffffff',
+            stroke: '#000000',
+            strokeThickness: 3,
+        }).setOrigin(1, 0).setDepth(50);
+
+        const backBtn = this.add.text(16, H - 16, '← Levels', {
+            fontFamily: 'Comic Sans MS',
+            fontSize: '18px',
+            color: '#ffffff',
+            backgroundColor: '#2a5d34',
+            padding: { x: 10, y: 5 },
+        }).setOrigin(0, 1).setDepth(50).setInteractive({ useHandCursor: true });
+        backBtn.on('pointerdown', () => {
+            this.sys.game.canvas.style.cursor = 'default';
+            this.scene.start('PicnicLevelSelectScene', { world: this.world });
+        });
 
         this.input.on('pointerdown', (ptr) => {
             if (!ptr.leftButtonDown()) return;
@@ -89,9 +148,15 @@ export default class PlayScene extends Phaser.Scene {
                 if (!Phaser.Geom.Intersects.RectangleToRectangle(cursorBounds, ant.sprite.getBounds())) continue;
 
                 ant.hit = true;
-                this.score++;
-                this.scoreText.setText(`Score: ${this.score}`);
-                this.showSwatFeedback(ant.sprite.x, ant.sprite.y);
+                const correct = ant.letter === this.target;
+                if (correct) {
+                    this.score++;
+                    this.scoreText.setText(`Score: ${this.score}`);
+                    this.showSwatFeedback(ant.sprite.x, ant.sprite.y);
+                    this.pickNewTarget();
+                } else {
+                    this.showMissFeedback(ant.sprite.x, ant.sprite.y);
+                }
 
                 ant.sprite.setVisible(false);
                 ant.sprite.body.setVelocity(0, 0);
@@ -101,15 +166,63 @@ export default class PlayScene extends Phaser.Scene {
                 this.time.delayedCall(800, () => {
                     const x = Phaser.Math.Between(100, this.scale.width - 100);
                     const y = Phaser.Math.Between(100, this.scale.height - 100);
+                    ant.letter = Phaser.Utils.Array.GetRandom(this.letters);
+                    ant.label.setText(ant.letter);
                     ant.sprite.setPosition(x, y);
                     ant.sprite.setVisible(true);
                     ant.label.setVisible(true);
                     ant.hit = false;
                     this.pickNewDirection(ant);
+                    this.ensureTargetPresent();
                 });
 
                 break; // only swat one ant per click
             }
+        });
+    }
+
+    pickNewTarget() {
+        const choices = this.letters.length > 1
+            ? this.letters.filter((l) => l !== this.target)
+            : this.letters;
+        this.target = Phaser.Utils.Array.GetRandom(choices);
+        this.playTargetSound();
+        this.ensureTargetPresent();
+    }
+
+    playTargetSound() {
+        const key = `snd_${this.target}`;
+        if (this.cache.audio.exists(key)) {
+            this.sound.play(key);
+        }
+    }
+
+    ensureTargetPresent() {
+        const activeAnts = this.ants.filter((a) => !a.hit);
+        if (activeAnts.length === 0) return;
+        if (activeAnts.some((a) => a.letter === this.target)) return;
+
+        const chosen = Phaser.Utils.Array.GetRandom(activeAnts);
+        chosen.letter = this.target;
+        chosen.label.setText(this.target);
+    }
+
+    showMissFeedback(x, y) {
+        const pop = this.add.text(x, y, 'Miss!', {
+            fontFamily: 'Comic Sans MS',
+            fontSize: '32px',
+            color: '#8899aa',
+            stroke: '#000000',
+            strokeThickness: 4,
+        }).setOrigin(0.5).setDepth(60);
+
+        this.tweens.add({
+            targets: pop,
+            y: y - 60,
+            alpha: 0,
+            duration: 600,
+            ease: 'Sine.Out',
+            onComplete: () => pop.destroy(),
         });
     }
 

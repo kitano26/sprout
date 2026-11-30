@@ -1,6 +1,8 @@
 /**
  * Phaser game configuration for Phonics Picnic
  */
+import WorldSelectScene from './scenes/WorldSelectScene.js'
+import LevelSelectScene from './scenes/LevelSelectScene.js'
 import PlayScene from './scenes/PlayScene.js'
 
 const config = {
@@ -19,7 +21,7 @@ const config = {
         }
     },
 
-    scene: [PlayScene]
+    scene: [WorldSelectScene, LevelSelectScene, PlayScene]
 }
 
 const game = new Phaser.Game(config)
