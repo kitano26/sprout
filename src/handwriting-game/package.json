@@ -1,0 +1,5 @@
+{
+    "type": "module",
+    "private": true,
+    "description": "Scoped to this folder only so Node (dev tools like tools/evaluateTemplates.js) treats .js files here as ES modules, matching the <script type=\"module\"> handling the browser already uses. Does not affect the rest of the repo."
+}

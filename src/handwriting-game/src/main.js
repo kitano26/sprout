@@ -1,0 +1,25 @@
+/**
+ * Phaser game configuration for the Handwriting Game
+ */
+import HandwritingPlayScene from './scenes/HandwritingPlayScene.js'
+
+const config = {
+    type: Phaser.AUTO,
+    width: '100%',
+    height: `100%`,
+    backgroundColor: "#0b1c2d",
+    scale: {
+        mode: Phaser.Scale.FIT,
+        autoCenter: Phaser.Scale.CENTER_BOTH
+    },
+    physics: {
+        default: 'arcade',
+        arcade: {
+            debug: false
+        }
+    },
+
+    scene: [HandwritingPlayScene]
+}
+
+const game = new Phaser.Game(config)
