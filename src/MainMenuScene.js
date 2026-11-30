@@ -4,44 +4,44 @@ export default class MainMenuScene extends Phaser.Scene {
     }
 
     create() {
-        this.add.text(400, 100, 'Choose a Game', {
+        this.add.text(400, 90, 'Choose a Game', {
             fontSize: '32px'
         }).setOrigin(0.5);
 
-        const hanabiButton = this.add.text(400, 250, 'Typing Game', {
+        const games = [
+            { label: 'Typing Game', scene: 'HanabiStartMenuScene' },
+            { label: 'Picnic Game', scene: 'PicnicWorldSelectScene' },
+            { label: 'Capybara Game', scene: 'CapybaraStartScene' },
+            { label: 'Handwriting Game', scene: 'HandwritingPlayScene' },
+            { label: 'Sound Slash', scene: 'SoundSlashMapScene' },
+            { label: 'Sushi Spelling', scene: 'SushiStartScene' }
+        ];
+
+        games.forEach(({ label, scene }, i) => {
+            this.makeButton(400, 170 + i * 65, label, scene);
+        });
+
+        this.makeButton(400, 170 + games.length * 65, '🖊 Template Recorder (dev)', 'TemplateRecorderScene', {
+            fontSize: '18px',
+            backgroundColor: '#666',
+            padding: { x: 16, y: 8 }
+        });
+    }
+
+    makeButton(x, y, label, sceneKey, style = {}) {
+        const button = this.add.text(x, y, label, {
             fontSize: '24px',
             backgroundColor: '#444',
-            padding: { x: 20, y: 10 }
+            padding: { x: 20, y: 10 },
+            ...style
         })
         .setOrigin(0.5)
         .setInteractive({ useHandCursor: true });
 
-        hanabiButton.on('pointerdown', () => {
-            this.scene.start('HanabiStartMenuScene');
+        button.on('pointerdown', () => {
+            this.scene.start(sceneKey);
         });
 
-        const picnicButton = this.add.text(400, 350, 'Picnic Game', {
-            fontSize: '24px',
-            backgroundColor: '#444',
-            padding: { x: 20, y: 10 }
-        })
-        .setOrigin(0.5)
-        .setInteractive({ useHandCursor: true });
-
-        picnicButton.on('pointerdown', () => {
-            this.scene.start('PicnicWorldSelectScene');
-        });
-
-        const capybaraButton = this.add.text(400, 450, 'Capybara Game', {
-            fontSize: '24px',
-            backgroundColor: '#444',
-            padding: { x: 20, y: 10 }
-        })
-        .setOrigin(0.5)
-        .setInteractive({ useHandCursor: true });
-
-        capybaraButton.on('pointerdown', () => {
-            this.scene.start('CapybaraStartScene');
-        });
+        return button;
     }
 }

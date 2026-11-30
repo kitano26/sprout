@@ -13,6 +13,17 @@ import PicnicPlayScene from './phonics-picnic/src/scenes/PlayScene.js'
 import CapybaraStartScene from './capybara-catch/src/scenes/StartMenuScene.js'
 import CapybaraPlayScene from './capybara-catch/src/scenes/PlayScene.js'
 
+import HandwritingPlayScene from './handwriting-game/src/scenes/HandwritingPlayScene.js'
+import TemplateRecorderScene from './handwriting-game/src/scenes/TemplateRecorderScene.js'
+
+import SoundSlashMapScene from './sound-slash/src/scenes/RiverMapScene.js'
+import SoundSlashScene from './sound-slash/src/scenes/SoundSlashScene.js'
+import SoundSlashWallScene from './sound-slash/src/scenes/StarWallScene.js'
+
+import SushiStartScene from './sushi-spelling/src/scenes/StartMenuScene.js'
+import SushiPlayScene from './sushi-spelling/src/scenes/PlayScene.js'
+import SushiKaitenScene from './sushi-spelling/src/scenes/KaitenScene.js'
+
 const config = {
     type: Phaser.AUTO,
     width: '100%',
@@ -37,7 +48,15 @@ const config = {
         PicnicLevelSelectScene,
         PicnicPlayScene,
         CapybaraStartScene,
-        CapybaraPlayScene
+        CapybaraPlayScene,
+        HandwritingPlayScene,
+        TemplateRecorderScene,
+        SoundSlashMapScene,
+        SoundSlashScene,
+        SoundSlashWallScene,
+        SushiStartScene,
+        SushiPlayScene,
+        SushiKaitenScene
     ]
 }
 
