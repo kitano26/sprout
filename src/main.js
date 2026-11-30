@@ -24,6 +24,8 @@ import SushiStartScene from './sushi-spelling/src/scenes/StartMenuScene.js'
 import SushiPlayScene from './sushi-spelling/src/scenes/PlayScene.js'
 import SushiKaitenScene from './sushi-spelling/src/scenes/KaitenScene.js'
 
+import MenuOverlayScene from './ui/MenuOverlayScene.js'
+
 const config = {
     type: Phaser.AUTO,
     width: '100%',
@@ -58,7 +60,10 @@ const config = {
         SoundSlashWallScene,
         SushiStartScene,
         SushiPlayScene,
-        SushiKaitenScene
+        SushiKaitenScene,
+        // Last so it renders (and receives clicks) above every game scene.
+        // It starts itself and hides on MainMenuScene.
+        MenuOverlayScene
     ]
 }
 
